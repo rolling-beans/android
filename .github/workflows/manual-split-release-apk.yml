@@ -1,0 +1,128 @@
+name: Manual split packages release APK
+on:
+  push:
+    branches:
+      - ci/manual-split-release-5.10.0
+    paths:
+      - '.github/workflows/manual-split-release-apk.yml'
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: '712aaf879f54ec2bf8efc673e945bf71ce94ec2c'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify source and read JDK version
+        id: jdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          JDK_VERSION=$(sed -nE 's/^jdk[[:space:]]*=[[:space:]]*"([0-9]+)".*/\1/p' gradle/libs.versions.toml)
+          test -n "$JDK_VERSION"
+          echo "version=$JDK_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+      - name: Prepare release signing
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_KEY_PASSWORD" && -n "$SIGNING_STORE_PASSWORD" ]]; then
+            umask 077
+            store="$RUNNER_TEMP/wgtunnel-release.jks"
+            printf '%s' "$KEYSTORE" | base64 -d > "$store"
+            test -s "$store"
+            printf 'KEY_STORE_PATH=%s\n' "$store" >> "$GITHUB_ENV"
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+            echo "Using the repository's existing release signing configuration."
+          else
+            python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          text = path.read_text()
+          old = "signingConfig = signingConfigs.getByName(Constants.RELEASE)"
+          assert text.count(old) == 1, "Unexpected release signing configuration"
+          path.write_text(text.replace(old, "signingConfig = null", 1))
+          PY
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
+            echo "Release signing credentials are unavailable or incomplete. Building unsigned."
+          fi
+      - name: Build Standalone Release
+        shell: bash
+        env:
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          GITHUB_SHA: ${{ env.SOURCE_SHA }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleStandaloneRelease --stacktrace
+      - name: Verify and stage arm64 release APK
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/standalone/release -maxdepth 1 -type f -name '*-arm64.apk')
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is unavailable}}"
+          apksigner=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$apksigner"
+          aapt2="$(dirname "$apksigner")/aapt2"
+          test -x "$aapt2"
+          "$aapt2" dump badging "$apk" > "$RUNNER_TEMP/release-badging.txt"
+          grep -F "package: name='com.zaneschepke.wireguardautotunnel'" "$RUNNER_TEMP/release-badging.txt"
+          grep -F "versionName='5.10.0'" "$RUNNER_TEMP/release-badging.txt"
+          grep -F "'arm64-v8a'" "$RUNNER_TEMP/release-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/release-badging.txt"; then
+            echo 'Unexpected debuggable APK' >&2
+            exit 1
+          fi
+          mkdir -p dist
+          if [[ "$SIGNING_MODE" == signed ]]; then
+            "$apksigner" verify --print-certs "$apk" | tee dist/signing-info.txt
+          else
+            test "$SIGNING_MODE" = unsigned
+            if "$apksigner" verify "$apk" > "$RUNNER_TEMP/apksigner.txt" 2>&1; then
+              echo 'APK unexpectedly has a valid signature' >&2
+              exit 1
+            fi
+            echo 'Unsigned release APK; sign before installation.' > dist/signing-info.txt
+          fi
+          filename="WG-Tunnel-5.10.0-manual-split-arm64-$SIGNING_MODE.apk"
+          cp "$apk" "dist/$filename"
+          (cd dist && sha256sum "$filename" > SHA256SUMS)
+          printf 'Source: %s\nVariant: standaloneRelease\nABI: arm64-v8a\nSigning: %s\n' "$SOURCE_SHA" "$SIGNING_MODE" > dist/build-info.txt
+          cat dist/build-info.txt dist/SHA256SUMS
+      - name: Upload release APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wgtunnel-5.10.0-standalone-release-arm64-${{ steps.signing.outputs.mode }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Clean up temporary signing key
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/wgtunnel-release.jks"
