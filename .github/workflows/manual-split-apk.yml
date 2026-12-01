@@ -1,0 +1,15 @@
+name: Manual split packages test APK
+on:
+  push:
+    branches:
+      - ci/manual-split-packages-5.10.0
+    paths:
+      - '.github/workflows/manual-split-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      build_type: debug
+      flavor: standalone
