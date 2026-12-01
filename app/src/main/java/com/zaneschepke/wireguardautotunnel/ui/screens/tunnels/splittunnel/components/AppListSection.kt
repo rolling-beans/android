@@ -16,10 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import com.zaneschepke.wireguardautotunnel.R
-import com.zaneschepke.wireguardautotunnel.domain.model.InstalledPackage
 import com.zaneschepke.wireguardautotunnel.ui.common.textbox.CustomTextField
 
 @Composable
@@ -27,7 +25,7 @@ fun AppSearchField(query: String, onQueryChange: (String) -> Unit) {
     CustomTextField(
         textStyle =
             MaterialTheme.typography.labelMedium.copy(
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onBackground
             ),
         value = query,
         onValueChange = onQueryChange,
@@ -45,30 +43,4 @@ fun AppSearchField(query: String, onQueryChange: (String) -> Unit) {
             ),
         keyboardActions = KeyboardActions(),
     )
-}
-
-fun filterAndSortPackages(
-    installedPackages: List<InstalledPackage>,
-    query: String,
-    pinnedPackages: Set<String>,
-    selectedPackages: Set<String>,
-    showSystemApps: Boolean,
-    locale: Locale,
-): List<InstalledPackage> {
-    val platformLocale = locale.platformLocale
-    return installedPackages
-        .filter { pkg ->
-            val matchesQuery =
-                query.isBlank() ||
-                    pkg.name.contains(query, ignoreCase = true) ||
-                    pkg.packageName.contains(query, ignoreCase = true)
-            // A selected system app stays visible.
-            val showPackage =
-                showSystemApps || !pkg.isSystem || selectedPackages.contains(pkg.packageName)
-            matchesQuery && showPackage
-        }
-        .sortedWith(
-            compareByDescending<InstalledPackage> { pinnedPackages.contains(it.packageName) }
-                .thenBy { it.name.lowercase(platformLocale) },
-        )
 }

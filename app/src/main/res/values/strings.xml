@@ -792,4 +792,11 @@
     </plurals>
     <string name="socks5" translatable="false">SOCKS5</string>
     <string name="http" translatable="false">HTTP</string>
+    <string name="split_add_package">Add by package name</string>
+    <string name="split_package_name">Package name</string>
+    <string name="split_manual_package_notice">You can add a package that is not shown in the list. Android may hide it or it may not be installed. Adding it does not verify that the VPN rule will work.</string>
+    <string name="split_package_invalid">Enter a valid Android package name.</string>
+    <string name="split_package_self">WG Tunnel cannot be added manually.</string>
+    <string name="split_package_duplicate">This package is already selected.</string>
+    <string name="split_package_unavailable">Not visible or installed</string>
 </resources>

@@ -15,30 +15,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.zaneschepke.wireguardautotunnel.R
-import com.zaneschepke.wireguardautotunnel.domain.model.InstalledPackage
 import com.zaneschepke.wireguardautotunnel.ui.common.button.SurfaceRow
 import com.zaneschepke.wireguardautotunnel.ui.common.text.DescriptionText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppListItem(
-    installedPackage: InstalledPackage,
+internal fun AppListItem(
+    entry: SplitPackageEntry,
     isSelected: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val icon =
-        remember(installedPackage.packageName) {
-            try {
-                context.packageManager.getApplicationIcon(installedPackage.packageName).takeIf {
-                    it.intrinsicWidth != 0 && it.intrinsicHeight != 0
-                }
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            } ?: AppCompatResources.getDrawable(context, R.drawable.resource_package)!!
+        remember(entry.packageName, entry.installedPackage != null) {
+            val appIcon =
+                if (entry.installedPackage != null) {
+                    try {
+                        context.packageManager.getApplicationIcon(entry.packageName).takeIf {
+                            it.intrinsicWidth != 0 && it.intrinsicHeight != 0
+                        }
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        null
+                    }
+                } else null
+            appIcon ?: AppCompatResources.getDrawable(context, R.drawable.resource_package)!!
         }
 
     SurfaceRow(
@@ -49,8 +53,14 @@ fun AppListItem(
                 modifier = Modifier.size(24.dp),
             )
         },
-        title = installedPackage.name,
-        description = { DescriptionText(installedPackage.packageName) },
+        title = entry.name,
+        description = {
+            DescriptionText(
+                if (entry.installedPackage == null)
+                    stringResource(R.string.split_package_unavailable)
+                else entry.packageName
+            )
+        },
         onClick = { onToggle(!isSelected) },
         trailing = {
             Row(

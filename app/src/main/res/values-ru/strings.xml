@@ -617,4 +617,11 @@
     <string name="sections_and_more">%1$s и другое</string>
     <string name="state_on">Вкл.</string>
     <string name="state_off">Выкл.</string>
+    <string name="split_add_package">Добавить по имени пакета</string>
+    <string name="split_package_name">Имя пакета</string>
+    <string name="split_manual_package_notice">Можно добавить пакет, которого нет в списке. Он может быть скрыт Android или не установлен. Добавление не подтверждает, что правило VPN будет работать.</string>
+    <string name="split_package_invalid">Введите корректное имя пакета Android.</string>
+    <string name="split_package_self">WG Tunnel нельзя добавить вручную.</string>
+    <string name="split_package_duplicate">Этот пакет уже выбран.</string>
+    <string name="split_package_unavailable">Пакет скрыт или не установлен</string>
 </resources>

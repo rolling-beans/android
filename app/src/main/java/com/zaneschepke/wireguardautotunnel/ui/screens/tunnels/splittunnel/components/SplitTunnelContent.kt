@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ fun SplitTunnelContent(
     LaunchedEffect(Unit) { if (isTv) focusRequester.requestFocus() }
 
     var query by rememberSaveable { mutableStateOf("") }
+    var showManualPackageDialog by rememberSaveable { mutableStateOf(false) }
     val locale = Locale.current
     // Pin the selection from the first time this mode is shown.
     val showApps = activeBehavior != SplitBehavior.ALL
@@ -70,9 +73,22 @@ fun SplitTunnelContent(
                 pinnedPackages,
                 selectedPackages,
                 showSystemApps,
-                locale,
+                locale.platformLocale,
             )
         }
+
+    if (showApps && showManualPackageDialog) {
+        ManualPackageDialog(
+            initialValue = query,
+            selectedPackages = selectedPackages,
+            onAdd = { packageName ->
+                onAppSelectionToggle(packageName, true)
+                query = packageName
+                showManualPackageDialog = false
+            },
+            onDismiss = { showManualPackageDialog = false },
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (globalOverride != null) {
@@ -94,8 +110,8 @@ fun SplitTunnelContent(
                 description = {
                     DescriptionText(
                         stringResource(
-                            if (strictSplitEnabled) R.string.state_on else R.string.state_off,
-                        ),
+                            if (strictSplitEnabled) R.string.state_on else R.string.state_off
+                        )
                     )
                 },
                 trailing = { modifier ->
@@ -116,17 +132,23 @@ fun SplitTunnelContent(
                             SplitBehavior.INCLUDE -> R.string.select_apps_to_include
                             SplitBehavior.EXCLUDE -> R.string.select_apps_to_exclude
                             SplitBehavior.ALL -> R.string.select_apps_to_exclude
-                        },
+                        }
                     ),
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 AppSearchField(query = query, onQueryChange = { query = it })
+                TextButton(
+                    onClick = { showManualPackageDialog = true },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.split_add_package))
+                }
             }
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(filteredAndSortedPackages, key = { it.packageName }) { pkg ->
                     val selected = selectedPackages.contains(pkg.packageName)
                     AppListItem(
-                        installedPackage = pkg,
+                        entry = pkg,
                         isSelected = selected,
                         onToggle = { onAppSelectionToggle(pkg.packageName, it) },
                     )
